@@ -42,16 +42,27 @@ namespace CSP.Clio.Sync.Services
         private const int MaxRetryAttempts = 5;
         private volatile bool _tokenExpired = false;
         private const int MAX_PATH = 260;
+        /// <summary>True when the last call read every requested Clio list to its end (false: it stopped early, for example on an expired token).</summary>
+        public bool ListingCompleted { get; private set; }
+
+        /// <summary>Matters of fullListMatterIds whose own document list could not be read in the last call.</summary>
+        public List<long> MattersNotListed { get; } = new List<long>();
+
+        /// <param name="updatedSince">Only documents changed since this time (null = all documents).</param>
+        /// <param name="fullListMatterIds">Matters whose documents are all listed in addition, whatever their change time (new matters, retries).</param>
         public async Task<int> DownloadDocumentsForMattersAsync(
             IEnumerable<ClioMatterDocumentTarget> matters,
             string documentsRootPath,
             Action<Exception, string> logError,
             BIDataManager dataManager,
-            DateTime? updatedSince = null
+            DateTime? updatedSince = null,
+            IReadOnlyCollection<long> fullListMatterIds = null
             )
         {
 
             _tokenExpired = false;
+            ListingCompleted = false;
+            MattersNotListed.Clear();
 
             var matterLookup = matters
                 .Where(m => m != null && m.MatterId > 0)
@@ -76,6 +87,37 @@ namespace CSP.Clio.Sync.Services
                 return 0;
             }
 
+            if (fullListMatterIds != null && fullListMatterIds.Count > 0)
+            {
+                Console.WriteLine($"Listing all documents of {fullListMatterIds.Count} matter(s)...");
+                foreach (var matterId in fullListMatterIds)
+                {
+                    try
+                    {
+                        documents.AddRange(await GetDocumentsForMatterKeysAsync(
+                            matterLookup.Keys,
+                            null,
+                            includeDeleted: false,
+                            fieldsOverride: changedDocumentFields,
+                            matterId: matterId));
+                    }
+                    catch (Exception ex)
+                    {
+                        // One matter Clio refuses must not stop the others; it is asked again in the next run.
+                        MattersNotListed.Add(matterId);
+                        logError?.Invoke(ex, $"Documents | List | MatterId: {matterId}");
+                    }
+
+                    if (_tokenExpired)
+                    {
+                        Console.WriteLine("Token expired while listing documents by matter. Ending this sync run early — will resume on next run.");
+                        return 0;
+                    }
+                }
+
+                documents = documents.GroupBy(d => d.id).Select(g => g.Last()).ToList();
+            }
+
             var deletedDocuments = await GetDocumentsForMatterKeysAsync(
                 matterLookup.Keys,
                updatedSince,
@@ -88,6 +130,8 @@ namespace CSP.Clio.Sync.Services
                 Console.WriteLine("Token expired while fetching deleted-documents list. Ending this sync run early — will resume fully on next run.");
                 return 0;
             }
+
+            ListingCompleted = true;
 
             foreach (var deletedDocument in deletedDocuments.Where(d => d?.deleted_at != null))
             {
@@ -386,13 +430,15 @@ namespace CSP.Clio.Sync.Services
             IEnumerable<long> matterIds,
             DateTime? updatedSince = null,
             bool includeDeleted = false,
-            string fieldsOverride = null
+            string fieldsOverride = null,
+            long? matterId = null
             //Action<DateTime> updateSyncTime = null
             )
         {
             var matchedDocuments = new List<ClioDocument>();
             var keys = new HashSet<long>(matterIds);
             string requestUrl = BuildDocumentsRequestUrl(updatedSince, includeDeleted, fieldsOverride);
+            if (matterId.HasValue) requestUrl += "&matter_id=" + matterId.Value.ToString(CultureInfo.InvariantCulture);
 
             while (!string.IsNullOrWhiteSpace(requestUrl))
             {

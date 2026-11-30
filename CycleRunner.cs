@@ -242,8 +242,9 @@ namespace CSP.Clio.Sync
             var times = new CycleTimes();
             var cycleClock = Stopwatch.StartNew();
             // The one folder of this cycle: each part writes its complete log here itself (it is told the file with --log-file).
-            var cycleFolder = times.CycleStarted.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            var cycleFolder = "last";   // a fixed folder, emptied at the start of every cycle (no log history is kept)
             times.CycleFolderPath = LogPaths.CycleFolder(cycleFolder);
+            ClearCycleFolder(times.CycleFolderPath);
             try { Directory.CreateDirectory(times.CycleFolderPath); }
             catch (Exception ex) { Log("WARNING", "The log folder of this cycle could not be created (" + ex.Message + "); the parts then log only to the console."); }
             Func<string, string, string> done = (outcome, notes) =>
@@ -593,16 +594,26 @@ IF OBJECT_ID(N'control.CycleRun', N'U') IS NULL
             Write(text.Replace("\r", string.Empty).TrimEnd('\n') + Environment.NewLine);
         }
 
-        // The file of the supervisor log: a NEW file for every supervisor start and for every following cycle (never one file for the whole day).
+        // The supervisor log is ONE fixed file that is emptied at every supervisor start and at the start of every following cycle,
+        // so the logs never grow beyond the last cycle.
         static string _logPath;
 
         static string NewLogPath()
         {
-            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-            var path = Path.Combine(LogPaths.Root, "CSP.Clio.StagingSync-cycle-" + stamp + ".txt");
-            for (var n = 2; File.Exists(path); n++)
-                path = Path.Combine(LogPaths.Root, "CSP.Clio.StagingSync-cycle-" + stamp + "-" + n + ".txt");
+            var path = Path.Combine(LogPaths.Root, "CSP.Clio.StagingSync-cycle.txt");
+            try { if (File.Exists(path)) File.Delete(path); } catch { try { File.WriteAllText(path, string.Empty); } catch { } }
             return path;
+        }
+
+        /// <summary>The one folder of the latest cycle ("last"): its files from the previous cycle are removed before the new cycle writes.</summary>
+        static void ClearCycleFolder(string folder)
+        {
+            try
+            {
+                if (!Directory.Exists(folder)) return;
+                foreach (var file in Directory.GetFiles(folder)) { try { File.Delete(file); } catch { } }
+            }
+            catch { }
         }
 
         static void Write(string text)

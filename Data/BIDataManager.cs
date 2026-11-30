@@ -727,6 +727,19 @@ namespace CSP.Clio.Sync.Data
             return context;
         }
 
+        /// <summary>
+        /// The context for dbo._EKPCompanies (the Clio tokens). With the connection string "ClioTokenDatabase" in App.config the tokens are read and
+        /// saved there (CSP.Clio.Documents shares the token store of the pipeline); without it, in the normal database.
+        /// </summary>
+        private EKPBIEntities CreateCompaniesContext()
+        {
+            var context = CreateContext();
+            var tokenDatabase = System.Configuration.ConfigurationManager.ConnectionStrings["ClioTokenDatabase"];
+            if (tokenDatabase != null && !string.IsNullOrWhiteSpace(tokenDatabase.ConnectionString))
+                context.Database.Connection.ConnectionString = tokenDatabase.ConnectionString;
+            return context;
+        }
+
         private EKPBIEntities CreateSaveContext()
         {
             var context = CreateContext();
@@ -1569,7 +1582,7 @@ namespace CSP.Clio.Sync.Data
         {
             List<C_EKPCompanies> result = null;
 
-            using (var context = CreateContext())
+            using (var context = CreateCompaniesContext())
             {
                 var query = from p in context.C_EKPCompanies
 
@@ -1659,7 +1672,7 @@ namespace CSP.Clio.Sync.Data
         {
             if (!string.IsNullOrWhiteSpace(newToken))
             {
-                using (var context = CreateContext())
+                using (var context = CreateCompaniesContext())
                 {
                     var query = from p in context.C_EKPCompanies
                                 where p.ID == companyID
