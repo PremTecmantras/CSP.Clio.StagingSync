@@ -798,7 +798,7 @@ namespace CSP.Clio.Sync.Data
                             Close_Date = matter.close_date?.ToString(),
                             Contingency_Fee = 0,//Convert.ToInt64(matter.contingency_fee.),
                             Custom_Rate_Type = matter.custom_rate?.type,
-                            Custom_Rate_Rates = matter.custom_rate?.rates != null ? JsonConvert.SerializeObject(matter.custom_rate.rates) : null,
+                            Custom_Rate_Rates = matter.custom_rate?.rates != null ? JsonConvert.SerializeObject(matter.custom_rate.rates.Select(x => x.rate)) : null,
                             Custom_Number = matter.custom_number?.ToString(),
                             Description = CleanStringRemoveArabic(matter.description, true),
                             Display_Number = CleanStringRemoveArabic(matter.display_number, false),
