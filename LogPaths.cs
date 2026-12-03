@@ -9,8 +9,8 @@ namespace CSP.Clio.Sync
     /// THE ONLY PLACE that decides where a log file goes (shared by CSP.Clio.StagingSync.exe and CSP.Clio.StagingDelete.exe). Layout:
     ///
     ///   Logs\                                          App.config LogDirectory (empty = the folder "Logs" next to the EXE)
-    ///     CSP.Clio.StagingSync-cycle-yyyyMMdd-HHmmss.txt   the cycle supervisor: a NEW FILE for every supervisor start and every following cycle
-    ///     Cycles\yyyyMMdd-HHmmss\                      one folder per cycle (its start time)
+    ///     CSP.Clio.StagingSync-cycle.txt               the cycle supervisor: ONE fixed file, emptied at every supervisor start and every following cycle
+    ///     Cycles\last\                                 the folder of the latest cycle, emptied at the start of every cycle
     ///         incremental.txt, delete.txt, publish.txt   the COMPLETE log of each part of that cycle, written by the part itself
     ///         delete-attempt2.txt                        a retried delete pass
     ///     Manual\                                      parts started BY HAND (not by the cycle); each file is replaced by the next run
